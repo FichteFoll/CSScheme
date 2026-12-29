@@ -42,6 +42,10 @@ class BaseConverter(object):
     cmd_params = ()
 
     @classmethod
+    def command_params(cls, executable):
+        return cls.cmd_params
+
+    @classmethod
     def valid_file(cls, file_path):
         """Test if a file is applicable for this builder.
 
@@ -70,9 +74,9 @@ class BaseConverter(object):
         executable = cls.default_executable
         if cls.default_executable in executables:
             executable = executables[cls.default_executable]
-        cmd = (executable,) + cls.cmd_params + (file_path,)
 
         try:
+            cmd = (executable,) + cls.command_params(executable) + (file_path,)
             # TODO fix encoding from stylus output, mainly paths
             process = subprocess.Popen(cmd,
                                        stdout=subprocess.PIPE,
@@ -136,6 +140,25 @@ class SCSSConverter(BaseConverter):
     ext = "scsscheme"
     default_executable = "sass"
     cmd_params = ('--line-numbers', '--no-cache', '--scss')
+    dart_params = ()
+
+    @classmethod
+    def command_params(cls, executable):
+        if cls.dart_params is None:
+            return cls.cmd_params
+
+        try:
+            version = subprocess.check_output(
+                (executable, '--version'), stderr=subprocess.STDOUT,
+                shell=sublime.platform() == 'windows', universal_newlines=True)
+        except subprocess.CalledProcessError:
+            return cls.cmd_params
+
+        # Dart Sass prints a bare version or e.g. "1.80.0 compiled with dart2js".
+        # Ruby Sass prefixes its version with "Sass" or "Ruby Sass".
+        if re.match(r'^\d+\.\d+\.\d+\b', version):
+            return cls.dart_params
+        return cls.cmd_params
 
     @classmethod
     def report_convert_errors(cls, out, file_path, returncode, stderr):
@@ -227,6 +250,7 @@ class SASSConverter(SCSSConverter):
     name = "SASScheme"
     ext = "sasscheme"
     cmd_params = SCSSConverter.cmd_params[:-1]
+    dart_params = ('--indented',)
 
 
 class StylusConverter(SCSSConverter):
@@ -237,6 +261,7 @@ class StylusConverter(SCSSConverter):
     ext = "styluscheme"
     default_executable = "stylus"
     cmd_params = ('-l', '-p')
+    dart_params = None
 
     lineno_reg = re.compile(r"/\* line (\d+) : (.+?) \*/", re.M)
 
